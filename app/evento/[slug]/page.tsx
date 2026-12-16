@@ -37,6 +37,7 @@ async function VitrineConteudo({
       data_evento: true,
       preco_unitario_foto: true,
       fotos: {
+        where: { excluida_em: null },
         orderBy: { criado_em: "desc" },
         select: {
           id: true,

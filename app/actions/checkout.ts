@@ -44,6 +44,7 @@ export async function checkout(
     where: {
       id: { in: uniqueFotoIds },
       evento_id: evento.id,
+      excluida_em: null,
     },
     select: { id: true },
   });
@@ -51,7 +52,7 @@ export async function checkout(
   if (fotos.length !== uniqueFotoIds.length) {
     return {
       success: false,
-      error: "Uma ou mais fotos não pertencem a este evento.",
+      error: "Uma ou mais fotos não estão mais disponíveis. Atualize a página.",
     };
   }
 
