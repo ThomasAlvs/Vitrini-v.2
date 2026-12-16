@@ -4,7 +4,6 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import exifr from "exifr";
-import { randomBytes } from "node:crypto";
 import { Resend } from "resend";
 import sharp from "sharp";
 import { inngest } from "@/lib/inngest/client";
@@ -34,37 +33,43 @@ function escaparHtml(value: string) {
   });
 }
 
-function criarSvgProtecaoPreview(width: number, height: number) {
+// "VITRINI ART" desenhado como traço vetorial (altura 34), e não como <text>:
+// o servidor de produção não tem fontes instaladas, e o texto viraria quadradinhos.
+const TRACADO_MARCA_DAGUA = [
+  "M0 0 L13 34 L26 0", // V
+  "M37 0 V34", // I
+  "M47 0 H71 M59 0 V34", // T
+  "M83 34 V0 H94 A9.5 9.5 0 0 1 94 19 H83 M94 19 L104 34", // R
+  "M115 0 V34", // I
+  "M127 34 V0 L150 34 V0", // N
+  "M162 0 V34", // I
+  "M182 34 L195 0 L208 34 M187 23 H203", // A
+  "M220 34 V0 H231 A9.5 9.5 0 0 1 231 19 H220 M231 19 L241 34", // R
+  "M249 0 H273 M261 0 V34", // T
+].join(" ");
+
+function criarSvgMarcaDagua(width: number, height: number) {
   return Buffer.from(`
     <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <pattern id="watermark" width="440" height="250" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-          <text x="12" y="145" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="800" letter-spacing="3" fill="white" fill-opacity="0.6" stroke="#111827" stroke-opacity="0.32" stroke-width="1.5" paint-order="stroke">VITRINI ART</text>
+        <pattern id="marca-dagua" width="380" height="200" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+          <g fill="none" stroke-linejoin="round">
+            <g stroke="#111827" stroke-opacity="0.3" stroke-width="9">
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(50 33)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(-140 133)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(240 133)" />
+            </g>
+            <g stroke="#ffffff" stroke-opacity="0.5" stroke-width="6">
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(50 33)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(-140 133)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(240 133)" />
+            </g>
+          </g>
         </pattern>
       </defs>
-      <circle cx="${width * 0.12}" cy="${height * 0.18}" r="${Math.min(width, height) * 0.2}" fill="#7c3aed" fill-opacity="0.36" />
-      <path d="M ${width * 0.62} ${height * 0.02} C ${width * 0.92} ${height * 0.08}, ${width * 0.82} ${height * 0.3}, ${width * 1.02} ${height * 0.36} L ${width * 0.92} ${height * 0.58} C ${width * 0.72} ${height * 0.46}, ${width * 0.58} ${height * 0.22}, ${width * 0.62} ${height * 0.02} Z" fill="#dc2626" fill-opacity="0.34" />
-      <ellipse cx="${width * 0.46}" cy="${height * 0.9}" rx="${width * 0.25}" ry="${height * 0.14}" transform="rotate(-18 ${width * 0.46} ${height * 0.9})" fill="#374151" fill-opacity="0.32" />
-      <rect width="${width}" height="${height}" fill="url(#watermark)" />
+      <rect width="${width}" height="${height}" fill="url(#marca-dagua)" />
     </svg>
   `);
-}
-
-function criarRuidoPreview(width: number, height: number) {
-  const pixelCount = width * height;
-  const randomValues = randomBytes(pixelCount * 2);
-  const noise = Buffer.alloc(pixelCount * 4);
-
-  for (let pixel = 0; pixel < pixelCount; pixel += 1) {
-    const value = randomValues[pixel * 2] >= 128 ? 255 : 0;
-    const offset = pixel * 4;
-    noise[offset] = value;
-    noise[offset + 1] = value;
-    noise[offset + 2] = value;
-    noise[offset + 3] = 10 + (randomValues[pixel * 2 + 1] % 15);
-  }
-
-  return noise;
 }
 
 export const processarFoto = inngest.createFunction(
@@ -126,27 +131,10 @@ export const processarFoto = inngest.createFunction(
         })
         .toBuffer({ resolveWithObject: true });
 
-      const noiseBuffer = await sharp(criarRuidoPreview(
-        resized.info.width,
-        resized.info.height,
-      ), {
-        raw: {
-          width: resized.info.width,
-          height: resized.info.height,
-          channels: 4,
-        },
-      })
-        .png()
-        .toBuffer();
-
       const watermarkedBuffer = await sharp(resized.data)
         .composite([
           {
-            input: noiseBuffer,
-            blend: "soft-light",
-          },
-          {
-            input: criarSvgProtecaoPreview(
+            input: criarSvgMarcaDagua(
               resized.info.width,
               resized.info.height,
             ),
