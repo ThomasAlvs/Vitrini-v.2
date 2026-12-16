@@ -3,6 +3,7 @@
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
+import { chaveDaMiniatura } from "@/lib/previews";
 import { prisma } from "@/lib/prisma";
 import { getS3BucketName, getS3Client } from "@/lib/s3";
 
@@ -68,7 +69,11 @@ export async function excluirFoto(fotoId: string): Promise<ExcluirFotoResult> {
       data: { excluida_em: new Date() },
     });
   } else {
-    await apagarArquivos([foto.url_original, foto.url_marca_dagua]);
+    await apagarArquivos([
+      foto.url_original,
+      foto.url_marca_dagua,
+      foto.url_marca_dagua && chaveDaMiniatura(foto.url_marca_dagua),
+    ]);
   }
 
   revalidatePath(`/painel/eventos/${foto.evento.slug}`);

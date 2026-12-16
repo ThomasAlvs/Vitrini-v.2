@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { EsvaziarCarrinho } from "@/components/EsvaziarCarrinho";
 
 async function SucessoConteudo({
   params,
@@ -10,6 +11,7 @@ async function SucessoConteudo({
 
   return (
     <main className="flex min-h-screen flex-col bg-[#FAFAFA] text-gray-900">
+      <EsvaziarCarrinho slug={slug} />
       <header className="border-b border-gray-200">
         <div className="mx-auto flex h-20 w-full max-w-7xl items-center px-6 sm:px-10">
           <Link className="text-xl font-semibold tracking-[0.18em]" href="/">

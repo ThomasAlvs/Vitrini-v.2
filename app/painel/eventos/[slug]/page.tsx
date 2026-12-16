@@ -7,9 +7,11 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BotaoStatusEvento } from "@/components/BotaoStatusEvento";
 import { GaleriaGerenciamento } from "@/components/GaleriaGerenciamento";
+import { LinkEvento } from "@/components/LinkEvento";
 import { UploadFotos } from "@/components/UploadFotos";
 import { prisma } from "@/lib/prisma";
 import { getS3BucketName, getS3Client } from "@/lib/s3";
+import { URL_DO_SITE } from "@/lib/site";
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -127,6 +129,14 @@ async function EventoConteudo({ params }: EventoPageProps) {
           </div>
           <BotaoStatusEvento eventoId={evento.id} status={evento.status} />
         </div>
+
+        {evento.status === "ATIVO" && (
+          <LinkEvento
+            nome={evento.nome}
+            slug={evento.slug}
+            url={`${URL_DO_SITE}/evento/${evento.slug}`}
+          />
+        )}
 
         <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
           <section aria-labelledby="fotos-heading">
