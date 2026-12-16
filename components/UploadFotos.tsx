@@ -20,6 +20,12 @@ type Pendencias = { arquivos: File[]; keys: string[] };
 
 const SEM_PENDENCIAS: Pendencias = { arquivos: [], keys: [] };
 
+function formatarDuracao(segundos: number) {
+  const total = Math.max(1, Math.round(segundos));
+  const minutos = Math.floor(total / 60);
+  return minutos === 0 ? `${total} s` : `${minutos} min ${total % 60} s`;
+}
+
 async function enviarAoS3(url: string, arquivo: File) {
   const response = await fetch(url, {
     method: "PUT",
@@ -76,14 +82,22 @@ export function UploadFotos({ eventoId }: UploadFotosProps) {
     setIsUploading(true);
     setPendencias(SEM_PENDENCIAS);
     setProgress("Preparando o envio...");
+    const inicio = Date.now();
 
     try {
       const resultado = await enviarEmLotes(arquivos, keys, {
         assinar: (lote) => gerarUrlsPresignadas(eventoId, lote),
         enviar: enviarAoS3,
         registrar: (lote) => registrarFotosEnviadas(eventoId, lote),
-        aoProgredir: (concluidas, total) =>
-          setProgress(`Enviando ${concluidas} de ${total}...`),
+        aoProgredir: (concluidas, total) => {
+          const decorrido = (Date.now() - inicio) / 1000;
+          const restante = (decorrido / concluidas) * (total - concluidas);
+          setProgress(
+            concluidas < total
+              ? `${concluidas} de ${total} · faltam ${formatarDuracao(restante)}`
+              : "Finalizando...",
+          );
+        },
       });
 
       setPendencias({
@@ -97,6 +111,11 @@ export function UploadFotos({ eventoId }: UploadFotosProps) {
         setAvisos([
           ...novosAvisos,
           `${resultado.registradas} foto(s) salva(s) e ${falhas} com falha. ${resultado.erro ?? ""}`,
+        ]);
+      } else {
+        setAvisos([
+          ...novosAvisos,
+          `${resultado.registradas} foto(s) enviada(s) em ${formatarDuracao((Date.now() - inicio) / 1000)}. A marca d’água aparece em instantes.`,
         ]);
       }
     } finally {
@@ -155,7 +174,7 @@ export function UploadFotos({ eventoId }: UploadFotosProps) {
         )}
       </div>
       {avisos.map((aviso) => (
-        <p className="mt-3 text-sm text-gray-600" key={aviso} role="alert">
+        <p className="mt-3 text-sm text-gray-600" key={aviso} role="status">
           {aviso}
         </p>
       ))}
