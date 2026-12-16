@@ -17,6 +17,13 @@ enum RoleEvento {
   CAMPO
 }
 
+enum StatusFotografo {
+  PENDENTE
+  APROVADO
+  RECUSADO
+  SUSPENSO
+}
+
 enum StatusPedido {
   PENDENTE
   PAGO
@@ -29,6 +36,18 @@ model Usuario {
   criado_em            DateTime             @default(now())
   participacoes_evento ParticipacaoEvento[]
   fotos                Foto[]
+  fotografo            Fotografo?
+}
+
+model Fotografo {
+  usuario_id  String          @id
+  nome        String
+  whatsapp    String
+  portfolio   String?
+  status      StatusFotografo @default(PENDENTE)
+  criado_em   DateTime        @default(now())
+  avaliado_em DateTime?
+  usuario     Usuario         @relation(fields: [usuario_id], references: [id])
 }
 
 model Evento {

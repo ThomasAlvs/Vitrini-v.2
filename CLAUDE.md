@@ -28,6 +28,7 @@ Prevalecem sobre `prd_v2.md` quando houver conflito.
 
 - Dinheiro: use `Decimal` ou centavos inteiros, nunca `float`. Calcule preço, comissão e saldo sempre no servidor.
 - Toda Server Action valida a entrada e confere login e participação no evento. O `proxy.ts` sozinho não protege as actions.
+- Criar, publicar ou enviar fotos exige `podeVender()` de `lib/acesso.ts`. O dono é quem tem o e-mail verificado em `ADMIN_EMAILS` (variável da Vercel, separada por vírgula); sem ela, ninguém aprova.
 - Nunca apague do S3 o original de uma foto que esteja em algum pedido, mesmo pendente. Ela é ocultada com `excluida_em`, então toda listagem ou venda de fotos filtra `excluida_em: null`; a entrega de pedidos não filtra.
 - Mudança no banco sempre por migração em `prisma/migrations`, nunca `db push`. Aplique no banco antes de publicar o código que depende dela.
 - Originais só saem por URL assinada, e apenas para quem pagou ou participa do evento.

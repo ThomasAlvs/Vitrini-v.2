@@ -1,8 +1,9 @@
 import { UserButton } from "@clerk/nextjs";
-import { auth } from "@clerk/nextjs/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { CadastroFotografo } from "@/components/CadastroFotografo";
+import { buscarConta } from "@/lib/acesso";
 import { prisma } from "@/lib/prisma";
 
 const currencyFormatter = new Intl.NumberFormat("pt-BR", {
@@ -14,12 +15,73 @@ const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
 });
 
-async function EventosUsuario() {
-  const { userId } = await auth();
-  if (!userId) {
+const AVISOS = {
+  PENDENTE:
+    "Seu cadastro está em análise. Assim que for aprovado, você poderá criar eventos aqui.",
+  RECUSADO:
+    "Seu cadastro não foi aprovado. Se achar que houve um engano, fale com o suporte.",
+  SUSPENSO:
+    "Sua conta está suspensa e seus eventos saíram do ar. Fale com o suporte.",
+};
+
+async function PainelConteudo() {
+  const conta = await buscarConta();
+  if (!conta) {
     redirect("/sign-in");
   }
 
+  const fotografo = await prisma.fotografo.findUnique({
+    where: { usuario_id: conta.id },
+    select: { status: true },
+  });
+
+  if (!conta.ehDono && !fotografo) {
+    return <CadastroFotografo />;
+  }
+
+  const aprovado = conta.ehDono || fotografo?.status === "APROVADO";
+  const pendentes = conta.ehDono
+    ? await prisma.fotografo.count({ where: { status: "PENDENTE" } })
+    : 0;
+
+  return (
+    <>
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
+          Meus Eventos
+        </h1>
+        <div className="flex flex-wrap gap-3">
+          {conta.ehDono && (
+            <Link
+              className="inline-flex h-11 items-center justify-center rounded-md border border-gray-300 px-6 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-100"
+              href="/painel/fotografos"
+            >
+              Fotógrafos{pendentes > 0 && ` (${pendentes} para avaliar)`}
+            </Link>
+          )}
+          {aprovado && (
+            <Link
+              className="inline-flex h-11 items-center justify-center rounded-md bg-black px-6 text-sm font-medium text-white transition-colors hover:bg-gray-800"
+              href="/painel/eventos/novo"
+            >
+              Novo Evento
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {!aprovado && fotografo && fotografo.status !== "APROVADO" && (
+        <p className="mt-8 rounded-md border border-gray-200 bg-white p-5 text-sm leading-6 text-gray-700">
+          {AVISOS[fotografo.status]}
+        </p>
+      )}
+
+      <EventosUsuario userId={conta.id} />
+    </>
+  );
+}
+
+async function EventosUsuario({ userId }: { userId: string }) {
   const participacoes = await prisma.participacaoEvento.findMany({
     where: { usuario_id: userId },
     include: { evento: true },
@@ -98,26 +160,14 @@ export default function PainelPage() {
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-12 sm:px-10 sm:py-16">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-            Meus Eventos
-          </h1>
-          <Link
-            className="inline-flex h-11 items-center justify-center rounded-md bg-black px-6 text-sm font-medium text-white transition-colors hover:bg-gray-800"
-            href="/painel/eventos/novo"
-          >
-            Novo Evento
-          </Link>
-        </div>
-
         <Suspense
           fallback={
             <p className="mt-12 text-sm text-gray-500">
-              Carregando seus eventos...
+              Carregando seu painel...
             </p>
           }
         >
-          <EventosUsuario />
+          <PainelConteudo />
         </Suspense>
       </main>
     </div>

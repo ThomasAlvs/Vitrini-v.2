@@ -2,6 +2,7 @@
 
 import { currentUser, auth } from "@clerk/nextjs/server";
 import { Prisma } from "@/app/generated/prisma/client";
+import { ERRO_SEM_APROVACAO, podeVender } from "@/lib/acesso";
 import { prisma } from "@/lib/prisma";
 
 type CriarEventoInput = {
@@ -20,6 +21,10 @@ export async function criarEvento(
   const { userId } = await auth();
   if (!userId) {
     return { success: false, error: "Você precisa entrar para criar um evento." };
+  }
+
+  if (!(await podeVender())) {
+    return { success: false, error: ERRO_SEM_APROVACAO };
   }
 
   if (
@@ -79,7 +84,7 @@ export async function criarEvento(
       await transaction.usuario.upsert({
         where: { id: userId },
         create: { id: userId, email, nome: nomeUsuario },
-        update: { email, nome: nomeUsuario },
+        update: { email },
       });
 
       return transaction.evento.create({

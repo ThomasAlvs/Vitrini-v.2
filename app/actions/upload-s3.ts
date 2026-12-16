@@ -5,6 +5,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { auth } from "@clerk/nextjs/server";
 import { randomUUID } from "node:crypto";
 import { inngest } from "@/lib/inngest/client";
+import { ERRO_SEM_APROVACAO, podeVender } from "@/lib/acesso";
 import { prisma } from "@/lib/prisma";
 import {
   getS3BucketName,
@@ -57,6 +58,10 @@ export async function gerarUrlsPresignadas(
       success: false,
       error: "Envie apenas fotos JPG, PNG ou WebP de até 50 MB.",
     };
+  }
+
+  if (!(await podeVender())) {
+    return { success: false, error: ERRO_SEM_APROVACAO };
   }
 
   const participacao = await prisma.participacaoEvento.findFirst({
@@ -128,6 +133,10 @@ export async function registrarFotosEnviadas(
     )
   ) {
     return { success: false, error: "Os dados das fotos são inválidos." };
+  }
+
+  if (!(await podeVender())) {
+    return { success: false, error: ERRO_SEM_APROVACAO };
   }
 
   const participacao = await prisma.participacaoEvento.findFirst({
