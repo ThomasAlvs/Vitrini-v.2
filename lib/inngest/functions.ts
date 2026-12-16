@@ -33,26 +33,41 @@ function escaparHtml(value: string) {
   });
 }
 
+// "VITRINI ART" desenhado como traço vetorial (altura 34), e não como <text>:
+// o servidor de produção não tem fontes instaladas, e o texto viraria quadradinhos.
+const TRACADO_MARCA_DAGUA = [
+  "M0 0 L13 34 L26 0", // V
+  "M37 0 V34", // I
+  "M47 0 H71 M59 0 V34", // T
+  "M83 34 V0 H94 A9.5 9.5 0 0 1 94 19 H83 M94 19 L104 34", // R
+  "M115 0 V34", // I
+  "M127 34 V0 L150 34 V0", // N
+  "M162 0 V34", // I
+  "M182 34 L195 0 L208 34 M187 23 H203", // A
+  "M220 34 V0 H231 A9.5 9.5 0 0 1 231 19 H220 M231 19 L241 34", // R
+  "M249 0 H273 M261 0 V34", // T
+].join(" ");
+
 function criarSvgMarcaDagua(width: number, height: number) {
-  const fontSize = Math.max(32, Math.round(width / 8));
   return Buffer.from(`
-    <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
-      <text
-        x="50%"
-        y="50%"
-        dominant-baseline="middle"
-        text-anchor="middle"
-        font-family="Arial, Helvetica, sans-serif"
-        font-size="${fontSize}"
-        font-weight="700"
-        letter-spacing="8"
-        fill="#ffffff"
-        fill-opacity="0.4"
-        stroke="#111111"
-        stroke-opacity="0.15"
-        stroke-width="1"
-        paint-order="stroke"
-      >VITRINI</text>
+    <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="marca-dagua" width="380" height="200" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+          <g fill="none" stroke-linejoin="round">
+            <g stroke="#111827" stroke-opacity="0.3" stroke-width="9">
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(50 33)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(-140 133)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(240 133)" />
+            </g>
+            <g stroke="#ffffff" stroke-opacity="0.5" stroke-width="6">
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(50 33)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(-140 133)" />
+              <path d="${TRACADO_MARCA_DAGUA}" transform="translate(240 133)" />
+            </g>
+          </g>
+        </pattern>
+      </defs>
+      <rect width="${width}" height="${height}" fill="url(#marca-dagua)" />
     </svg>
   `);
 }
@@ -108,7 +123,12 @@ export const processarFoto = inngest.createFunction(
 
       const resized = await sharp(buffer)
         .rotate()
-        .resize({ width: 1200, withoutEnlargement: true })
+        .resize({
+          width: 800,
+          height: 800,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
         .toBuffer({ resolveWithObject: true });
 
       const watermarkedBuffer = await sharp(resized.data)
@@ -118,10 +138,9 @@ export const processarFoto = inngest.createFunction(
               resized.info.width,
               resized.info.height,
             ),
-            gravity: "centre",
           },
         ])
-        .webp({ quality: 70 })
+        .webp({ quality: 60 })
         .toBuffer();
 
       const watermarkedKey = `watermarks/${fotoId}.webp`;
