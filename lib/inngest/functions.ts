@@ -7,6 +7,7 @@ import exifr from "exifr";
 import { Resend } from "resend";
 import sharp from "sharp";
 import { inngest } from "@/lib/inngest/client";
+import { chaveDaMiniatura } from "@/lib/previews";
 import { prisma } from "@/lib/prisma";
 import { getS3BucketName, getS3Client } from "@/lib/s3";
 
@@ -144,13 +145,29 @@ export const processarFoto = inngest.createFunction(
         .toBuffer();
 
       const watermarkedKey = `watermarks/${fotoId}.webp`;
-      await s3.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: watermarkedKey,
-          Body: watermarkedBuffer,
-          ContentType: "image/webp",
-        }),
+      const miniaturaBuffer = await sharp(watermarkedBuffer)
+        .resize({
+          width: 400,
+          height: 400,
+          fit: "outside",
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 65 })
+        .toBuffer();
+
+      await Promise.all(
+        [
+          { Key: watermarkedKey, Body: watermarkedBuffer },
+          { Key: chaveDaMiniatura(watermarkedKey), Body: miniaturaBuffer },
+        ].map((arquivo) =>
+          s3.send(
+            new PutObjectCommand({
+              Bucket: bucket,
+              ContentType: "image/webp",
+              ...arquivo,
+            }),
+          ),
+        ),
       );
 
       await prisma.foto.update({

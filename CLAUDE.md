@@ -31,12 +31,13 @@ Prevalecem sobre `prd_v2.md` quando houver conflito.
 - Nunca apague do S3 o original de uma foto que esteja em algum pedido, mesmo pendente. Ela é ocultada com `excluida_em`, então toda listagem ou venda de fotos filtra `excluida_em: null`; a entrega de pedidos não filtra.
 - Mudança no banco sempre por migração em `prisma/migrations`, nunca `db push`. Aplique no banco antes de publicar o código que depende dela.
 - Originais só saem por URL assinada, e apenas para quem pagou ou participa do evento.
+- Prévias: cada foto tem `watermarks/{id}.webp` e `watermarks/{id}-mini.webp`. Assine com `assinarPreview` (URL estável, aproveita o cache e reduz o custo do S3).
 
 ## Armadilhas
 
 - O servidor de produção não tem fontes: `<text>` em SVG processado pelo `sharp` vira quadradinhos, embora funcione no Windows. Desenhe letras como `<path>`.
 - A configuração do Prisma fica em `prisma7.config.ts`, não em `prisma.config.ts`. O nome é reconhecido pela CLI.
-- `app/actions/checkout.ts` usa o domínio de produção fixo: depois do checkout local, o Stripe volta para o site real.
+- `lib/site.ts` tem o domínio de produção fixo: depois do checkout local, o Stripe volta para o site real.
 
 ## Git
 

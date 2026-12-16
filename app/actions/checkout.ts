@@ -2,10 +2,11 @@
 
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
+import { URL_DO_SITE } from "@/lib/site";
 
 type CheckoutResult =
   | { success: true; url: string }
-  | { success: false; error: string };
+  | { success: false; error: string; indisponiveis?: string[] };
 
 export async function checkout(
   eventoId: string,
@@ -50,9 +51,11 @@ export async function checkout(
   });
 
   if (fotos.length !== uniqueFotoIds.length) {
+    const disponiveis = new Set(fotos.map(({ id }) => id));
     return {
       success: false,
-      error: "Uma ou mais fotos não estão mais disponíveis. Atualize a página.",
+      error: "Algumas fotos saíram do ar e foram retiradas do carrinho. Confira o total.",
+      indisponiveis: uniqueFotoIds.filter((id) => !disponiveis.has(id)),
     };
   }
 
@@ -69,7 +72,6 @@ export async function checkout(
     throw new Error("A variável de ambiente STRIPE_SECRET_KEY não está configurada.");
   }
 
-  const baseUrl = "https://vitriniart.com.br";
   const stripe = new Stripe(secretKey);
   const eventoSlug = encodeURIComponent(evento.slug);
 
@@ -108,8 +110,8 @@ export async function checkout(
         },
       ],
       metadata: { pedidoId: pedido.id },
-      success_url: `${baseUrl}/evento/${eventoSlug}/sucesso`,
-      cancel_url: `${baseUrl}/evento/${eventoSlug}`,
+      success_url: `${URL_DO_SITE}/evento/${eventoSlug}/sucesso`,
+      cancel_url: `${URL_DO_SITE}/evento/${eventoSlug}`,
     });
   } catch (error) {
     console.error("Stripe Checkout session creation failed.", error);

@@ -1,11 +1,9 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { Suspense } from "react";
 import { Footer } from "@/components/Footer";
 import { GaleriaPublica } from "@/components/GaleriaPublica";
 import { Header } from "@/components/Header";
+import { buscarFotosPublicas } from "@/lib/fotos-publicas";
 import { prisma } from "@/lib/prisma";
-import { getS3BucketName, getS3Client } from "@/lib/s3";
 
 const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
   day: "2-digit",
@@ -36,14 +34,6 @@ async function VitrineConteudo({
       nome: true,
       data_evento: true,
       preco_unitario_foto: true,
-      fotos: {
-        where: { excluida_em: null },
-        orderBy: { criado_em: "desc" },
-        select: {
-          id: true,
-          url_marca_dagua: true,
-        },
-      },
     },
   });
 
@@ -56,24 +46,7 @@ async function VitrineConteudo({
     );
   }
 
-  const fotos = await Promise.all(
-    evento.fotos.map(async (foto) => {
-      if (!foto.url_marca_dagua) {
-        return { id: foto.id, marcaDaguaUrl: null };
-      }
-
-      const marcaDaguaUrl = await getSignedUrl(
-        getS3Client(),
-        new GetObjectCommand({
-          Bucket: getS3BucketName(),
-          Key: foto.url_marca_dagua,
-        }),
-        { expiresIn: 3600 },
-      );
-
-      return { id: foto.id, marcaDaguaUrl };
-    }),
-  );
+  const paginaInicial = await buscarFotosPublicas(slug);
 
   return (
     <main className="flex-1 bg-[#FAFAFA] text-gray-900">
@@ -101,15 +74,16 @@ async function VitrineConteudo({
         aria-label="Fotos do evento"
         className="mx-auto w-full max-w-7xl px-6 py-10 pb-32 sm:px-10 sm:py-14 sm:pb-32"
       >
-        {fotos.length === 0 ? (
+        {paginaInicial.fotos.length === 0 ? (
           <p className="py-16 text-center text-sm text-gray-500">
             As fotos deste evento ainda estão sendo preparadas.
           </p>
         ) : (
           <GaleriaPublica
             eventoId={evento.id}
-            fotos={fotos}
+            paginaInicial={paginaInicial}
             precoUnitario={Number(evento.preco_unitario_foto.toFixed(2))}
+            slug={slug}
           />
         )}
       </section>
