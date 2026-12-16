@@ -58,10 +58,11 @@ model Foto {
   id              String       @id @default(cuid())
   evento_id       String
   fotografo_id    String
-  url_original    String?
+  url_original    String?      @unique
   url_marca_dagua String?
   horario_exif    DateTime?
   criado_em       DateTime     @default(now())
+  excluida_em     DateTime?
   evento          Evento       @relation(fields: [evento_id], references: [id])
   fotografo       Usuario      @relation(fields: [fotografo_id], references: [id])
   itens_pedido    ItemPedido[]

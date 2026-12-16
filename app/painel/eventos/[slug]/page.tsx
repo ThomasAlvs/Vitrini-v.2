@@ -44,6 +44,7 @@ async function EventoConteudo({ params }: EventoPageProps) {
         include: { usuario: true },
       },
       fotos: {
+        where: { excluida_em: null },
         orderBy: { criado_em: "desc" },
         select: {
           id: true,

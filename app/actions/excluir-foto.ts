@@ -20,14 +20,26 @@ export async function excluirFoto(fotoId: string): Promise<ExcluirFotoResult> {
     return { success: false, error: "Foto inválida." };
   }
 
+  // O ADMIN exclui qualquer foto do evento; os demais, apenas as próprias.
   const foto = await prisma.foto.findFirst({
     where: {
       id: fotoId,
-      evento: {
-        participacoes_evento: {
-          some: { usuario_id: userId },
+      excluida_em: null,
+      OR: [
+        {
+          evento: {
+            participacoes_evento: {
+              some: { usuario_id: userId, papel: "ADMIN" },
+            },
+          },
         },
-      },
+        {
+          fotografo_id: userId,
+          evento: {
+            participacoes_evento: { some: { usuario_id: userId } },
+          },
+        },
+      ],
     },
     select: {
       id: true,
@@ -44,22 +56,39 @@ export async function excluirFoto(fotoId: string): Promise<ExcluirFotoResult> {
     };
   }
 
-  const bucket = getS3BucketName();
-  const s3 = getS3Client();
-  const objectKeys = new Set(
-    [foto.url_original, foto.url_marca_dagua].filter(
-      (key): key is string => Boolean(key),
-    ),
-  );
+  // O banco decide antes de o S3 ser tocado. Se a foto está em algum pedido,
+  // mesmo pendente, ela só é ocultada: o cliente ainda precisa do original.
+  const { count: removidas } = await prisma.foto.deleteMany({
+    where: { id: foto.id, itens_pedido: { none: {} } },
+  });
 
-  await Promise.all(
-    Array.from(objectKeys, (Key) =>
-      s3.send(new DeleteObjectCommand({ Bucket: bucket, Key })),
-    ),
-  );
+  if (removidas === 0) {
+    await prisma.foto.updateMany({
+      where: { id: foto.id, excluida_em: null },
+      data: { excluida_em: new Date() },
+    });
+  } else {
+    await apagarArquivos([foto.url_original, foto.url_marca_dagua]);
+  }
 
-  await prisma.foto.delete({ where: { id: foto.id } });
   revalidatePath(`/painel/eventos/${foto.evento.slug}`);
 
   return { success: true };
+}
+
+async function apagarArquivos(chaves: (string | null)[]) {
+  const s3 = getS3Client();
+  const Bucket = getS3BucketName();
+  const resultados = await Promise.allSettled(
+    chaves
+      .filter((Key): Key is string => Boolean(Key))
+      .map((Key) => s3.send(new DeleteObjectCommand({ Bucket, Key }))),
+  );
+
+  // A foto já saiu do banco: uma falha aqui só deixa um arquivo órfão no S3.
+  for (const resultado of resultados) {
+    if (resultado.status === "rejected") {
+      console.error("Falha ao apagar arquivo do S3.", resultado.reason);
+    }
+  }
 }
