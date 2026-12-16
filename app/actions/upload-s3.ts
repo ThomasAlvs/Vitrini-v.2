@@ -6,7 +6,11 @@ import { auth } from "@clerk/nextjs/server";
 import { randomUUID } from "node:crypto";
 import { inngest } from "@/lib/inngest/client";
 import { prisma } from "@/lib/prisma";
-import { getS3BucketName, getS3Client } from "@/lib/s3";
+import {
+  getS3BucketName,
+  getS3Client,
+  getS3ClientDualstack,
+} from "@/lib/s3";
 import { arquivoAceito, FOTOS_POR_LOTE } from "@/lib/upload-lotes";
 
 const VALIDADE_LINK_SEGUNDOS = 15 * 60;
@@ -68,9 +72,9 @@ export async function gerarUrlsPresignadas(
   }
 
   const bucket = getS3BucketName();
-  const s3 = getS3Client();
+  const enderecos = [getS3Client(), getS3ClientDualstack()];
   const uploads = await Promise.all(
-    arquivos.map(async ({ nome, tipo, tamanho }) => {
+    arquivos.map(async ({ nome, tipo, tamanho }, indice) => {
       const nomeSeguro = nome
         .split(/[\\/]/)
         .pop()!
@@ -86,9 +90,11 @@ export async function gerarUrlsPresignadas(
         ContentType: tipo,
         ContentLength: tamanho,
       });
-      const url = await getSignedUrl(s3, command, {
-        expiresIn: VALIDADE_LINK_SEGUNDOS,
-      });
+      const url = await getSignedUrl(
+        enderecos[indice % enderecos.length],
+        command,
+        { expiresIn: VALIDADE_LINK_SEGUNDOS },
+      );
 
       return { url, key };
     }),

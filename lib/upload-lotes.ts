@@ -2,7 +2,8 @@ export const TIPOS_ACEITOS = ["image/jpeg", "image/png", "image/webp"];
 export const TAMANHO_MAXIMO_BYTES = 50 * 1024 * 1024;
 export const FOTOS_POR_LOTE = 20;
 
-const ENVIOS_SIMULTANEOS = 6;
+// O navegador abre até 6 conexões por endereço, e os links do S3 usam dois.
+export const ENVIOS_SIMULTANEOS = 12;
 const TENTATIVAS = 3;
 
 type Falha = { success: false; error: string };
@@ -34,6 +35,13 @@ export function arquivoAceito(arquivo: { type: string; size: number }) {
   );
 }
 
+type ItemDaFila = {
+  arquivo: File;
+  url: string;
+  key: string;
+  lote: { restantes: number; keysEnviadas: string[] };
+};
+
 function dividirEmLotes<T>(itens: T[]): T[][] {
   const lotes: T[][] = [];
   for (let i = 0; i < itens.length; i += FOTOS_POR_LOTE) {
@@ -47,8 +55,9 @@ function mensagemDe(erro: unknown) {
 }
 
 /**
- * Assina, envia e registra um lote por vez. Assim os links não expiram na fila
- * e, se a aba fechar, só o lote em andamento se perde.
+ * Envio contínuo: o próximo lote é assinado enquanto o atual ainda sobe, e cada
+ * lote é registrado assim que termina, sem parar os demais. Os links não expiram
+ * na fila e, se a aba fechar, só se perde o que ainda não foi registrado.
  */
 export async function enviarEmLotes(
   arquivos: File[],
@@ -101,12 +110,16 @@ export async function enviarEmLotes(
   }
 
   const lotes = dividirEmLotes(arquivos);
-  for (const [indiceLote, lote] of lotes.entries()) {
-    let uploads: { url: string; key: string }[];
+  const fila: ItemDaFila[] = [];
+  const registros: Promise<void>[] = [];
+  let assinando: Promise<void> | null = null;
+
+  async function assinarProximoLote() {
+    const arquivosDoLote = lotes.shift()!;
     try {
-      uploads = await tentar(async () => {
+      const uploads = await tentar(async () => {
         const assinatura = await deps.assinar(
-          lote.map(({ name, type, size }) => ({
+          arquivosDoLote.map(({ name, type, size }) => ({
             nome: name,
             tipo: type,
             tamanho: size,
@@ -115,40 +128,68 @@ export async function enviarEmLotes(
         if (!assinatura.success) {
           throw new Error(assinatura.error);
         }
-        if (assinatura.uploads.length !== lote.length) {
+        if (assinatura.uploads.length !== arquivosDoLote.length) {
           throw new Error("Não foi possível preparar o envio das fotos.");
         }
         return assinatura.uploads;
       });
+      const lote = { restantes: arquivosDoLote.length, keysEnviadas: [] };
+      fila.push(
+        ...arquivosDoLote.map((arquivo, i) => ({ arquivo, lote, ...uploads[i] })),
+      );
     } catch (erro) {
       // Sem assinatura (sessão expirada, sem internet), os próximos também falhariam.
-      resultado.arquivosPendentes.push(...lotes.slice(indiceLote).flat());
+      resultado.arquivosPendentes.push(
+        ...arquivosDoLote,
+        ...lotes.splice(0).flat(),
+      );
       resultado.erro ??= mensagemDe(erro);
-      return resultado;
-    }
-
-    const keysEnviadas: string[] = [];
-    let proximo = 0;
-    const trabalhador = async () => {
-      while (proximo < lote.length) {
-        const indice = proximo++;
-        try {
-          await tentar(() => deps.enviar(uploads[indice].url, lote[indice]));
-          keysEnviadas.push(uploads[indice].key);
-        } catch (erro) {
-          resultado.arquivosPendentes.push(lote[indice]);
-          resultado.erro ??= mensagemDe(erro);
-        }
-        concluidas += 1;
-        deps.aoProgredir(concluidas, total);
-      }
-    };
-    await Promise.all(Array.from({ length: ENVIOS_SIMULTANEOS }, trabalhador));
-
-    if (keysEnviadas.length > 0) {
-      await registrarLote(keysEnviadas);
     }
   }
+
+  async function pegarProximo(): Promise<ItemDaFila | undefined> {
+    for (;;) {
+      // Assina com antecedência, mas pouca, para o link não envelhecer na fila.
+      if (!assinando && lotes.length > 0 && fila.length < ENVIOS_SIMULTANEOS) {
+        assinando = assinarProximoLote().finally(() => {
+          assinando = null;
+        });
+      }
+      const item = fila.shift();
+      if (item || !assinando) {
+        return item;
+      }
+      await assinando;
+    }
+  }
+
+  async function trabalhador() {
+    for (;;) {
+      const item = await pegarProximo();
+      if (!item) {
+        return;
+      }
+
+      const { arquivo, key, lote, url } = item;
+      try {
+        await tentar(() => deps.enviar(url, arquivo));
+        lote.keysEnviadas.push(key);
+      } catch (erro) {
+        resultado.arquivosPendentes.push(arquivo);
+        resultado.erro ??= mensagemDe(erro);
+      }
+      concluidas += 1;
+      deps.aoProgredir(concluidas, total);
+
+      lote.restantes -= 1;
+      if (lote.restantes === 0 && lote.keysEnviadas.length > 0) {
+        registros.push(registrarLote(lote.keysEnviadas));
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: ENVIOS_SIMULTANEOS }, trabalhador));
+  await Promise.all(registros);
 
   return resultado;
 }
