@@ -17,10 +17,11 @@ Marketplace de fotografia esportiva. Código de domínio, interface e respostas 
 
 Prevalecem sobre `prd_v2.md` quando houver conflito.
 
-- Qualquer fotógrafo pode se cadastrar, criar eventos e vender.
-- O pagamento entra na conta Stripe da plataforma, que retém uma porcentagem da venda (percentual ainda não definido: pergunte, não invente).
+- Só fotógrafos aprovados pelo dono da plataforma podem criar eventos e vender.
+- O pagamento entra na conta Stripe da plataforma, que retém 9% de cada venda.
 - O restante vira saldo do fotógrafo, que ele pode sacar na próxima 00:00.
-- O dono da plataforma adianta esses repasses do próprio bolso, porque o Stripe libera o dinheiro depois. O sistema precisa mostrar quanto repassar e para quem.
+- O dono da plataforma adianta esses repasses do próprio bolso, porque o Stripe libera o dinheiro depois. O sistema precisa mostrar quanto repassar e para quem. O Pix é feito manualmente, fora do sistema, que só registra o repasse.
+- Reembolso ou contestação desconta do saldo do fotógrafo, que pode ficar negativo.
 - O preço é único por evento, não por foto.
 
 ## Regras
