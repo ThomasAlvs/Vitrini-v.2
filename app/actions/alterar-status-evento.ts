@@ -3,6 +3,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
 import { StatusEvento } from "@/app/generated/prisma/enums";
+import { ERRO_SEM_APROVACAO, podeVender } from "@/lib/acesso";
 import { prisma } from "@/lib/prisma";
 
 type AlterarStatusResult =
@@ -25,6 +26,11 @@ export async function alterarStatusEvento(
       novoStatus !== StatusEvento.RASCUNHO)
   ) {
     return { success: false, error: "Os dados enviados são inválidos." };
+  }
+
+  // Voltar para rascunho continua liberado, mesmo para quem foi suspenso.
+  if (novoStatus === StatusEvento.ATIVO && !(await podeVender())) {
+    return { success: false, error: ERRO_SEM_APROVACAO };
   }
 
   const evento = await prisma.$transaction(async (transaction) => {
